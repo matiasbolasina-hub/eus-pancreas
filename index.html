@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Páncreas por ecoendoscopía</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#121517">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clínico, sereno, de consola de ecografía.
+   IDEA: la estación de trabajo del ecoendoscopista: modelo anatómico a la izquierda, monitor de eco a la derecha.
+   PICTURE: el páncreas 3D con el equipo y el abanico de ultrasonido; al lado, el corte ecográfico simulado del mismo plano.
+   COLOUR and TYPE: panel acero/negro de monitor, colores anatómicos clásicos (arterias rojas, venas azules, vía biliar verde); Inter Tight + Inter.
+   LAYOUT: dos paneles iguales arriba, controles debajo, ficha de la estación al final; apilado en teléfono. */
+:root{color-scheme:light dark;--bg:light-dark(#e9edf0,#121517);--panel:light-dark(#ffffff,#1b1f22);--ink:light-dark(#121517,#e8ecef);--mut:light-dark(#56616a,#9aa6ae);--line:light-dark(#cfd6dc,#2c3338);--acc:#e8251a;--scr:#050607}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{padding:18px max(4vw,14px) 10px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;justify-content:space-between}
+.top h1{font-size:clamp(24px,3.4vw,36px)}
+.top p{margin:0;color:var(--mut);font-size:14px}
+.stage{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;padding:0 max(4vw,14px)}
+.pan{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line)}
+.ph b{color:var(--ink);font-weight:600}
+#v3d{position:relative;height:clamp(320px,52vh,560px);touch-action:none;background:radial-gradient(circle at 50% 40%,light-dark(#fbfcfd,#23292d),light-dark(#dfe5ea,#111416))}
+#v3d canvas{display:block;width:100%;height:100%}
+#pick{position:absolute;left:10px;bottom:10px;padding:6px 10px;border-radius:8px;background:rgba(10,12,14,.82);color:#fff;font-size:13px;pointer-events:none;opacity:0;transition:opacity .2s}
+#hint{position:absolute;right:10px;top:10px;font-size:12px;color:var(--mut);pointer-events:none}
+.eusw{position:relative;background:var(--scr);flex:1;min-height:clamp(240px,40vh,520px)}
+#eus{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr)}#v3d{height:56vh;min-height:300px}}
+</style>
+<header class="top"><h1>Páncreas por ecoendoscopía: modelo 3D y corte ecográfico</h1><p>Esquema didáctico, proporciones aproximadas</p></header>
+<section class="stage">
+ <div class="pan"><div class="ph"><span><b>Anatomía 3D</b> · arrastrá para girar, pellizcá para zoom, tocá una estructura para resaltarla; tocá de nuevo para pasar a la que está debajo</span></div>
+  <div id="v3d"><div id="hint">Cargando modelo…</div><div id="pick"></div></div></div>
+ <div class="pan"><div class="ph"><span><b>Eco lineal simulado</b> · <span id="eusst"></span></span></div>
+  <div class="eusw"><canvas id="eus"></canvas></div></div>
+</section>
+<style>
+.ctrl{padding:14px max(4vw,14px) 4px;display:grid;gap:12px}
+.sts{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
+.sts button{flex:none;scroll-snap-align:start;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);text-align:left;cursor:pointer;line-height:1.25}
+.sts button small{display:block;color:var(--mut);font-size:12px}
+.sts button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.sl{display:flex;align-items:center;gap:10px;flex:1 1 260px;font-size:14px}
+.sl label{white-space:nowrap;color:var(--mut)}
+.sl input{flex:1;accent-color:var(--acc);height:44px}
+.sl output{width:4.2em;text-align:right;font-variant-numeric:tabular-nums}
+.tg{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:14px}
+.tg[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+<section class="ctrl">
+ <div class="sts" id="sts"></div>
+ <div class="row">
+  <div class="sl"><label for="rot">Rotación del equipo</label><input id="rot" type="range" min="-180" max="180" step="1" value="0"><output id="rotv">0°</output></div>
+  <div class="sl"><label for="adv">Avanzar / retirar</label><input id="adv" type="range" min="-2" max="2" step=".1" value="0"><output id="advv">0 cm</output></div>
+ </div>
+ <div class="row">
+  <button class="tg" id="vAna" aria-pressed="true">Vista anatómica</button>
+  <button class="tg" id="vEco" aria-pressed="false">Mirar como el eco</button>
+  <button class="tg" id="vCut" aria-pressed="false">Cortar en el plano</button>
+  <button class="tg" id="vDiv" aria-pressed="false">Variante: páncreas divisum</button>
+ </div>
+</section>
+<style>
+.info{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;padding:18px max(4vw,14px) 10px}
+.info h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:6px}
+.info .wh{color:var(--acc);font-weight:600;font-size:14px;margin:0 0 8px}
+.info ul{margin:10px 0 0;padding-left:1.1em}
+.info li{margin:4px 0}
+.divi{margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid #16c7b0;background:color-mix(in srgb,#16c7b0 10%,transparent)}.divi h3{font-size:16px;margin-bottom:4px}.divi p{margin:6px 0;font-size:15px}
+.tip{border-left:3px solid var(--acc);padding:6px 0 6px 12px;margin-top:12px;color:var(--mut);font-size:15px}
+.leg h3{font-size:16px;margin-bottom:8px}
+.leg p{margin:0 0 8px;font-size:13px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{display:flex;align-items:center;gap:6px;min-height:36px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--panel);font-size:13px;cursor:pointer}
+.chips button i{width:11px;height:11px;border-radius:50%;flex:none}
+.chips button[aria-pressed=false]{opacity:.4;text-decoration:line-through}
+.seg{margin-top:16px}.seg h3{font-size:15px;margin-bottom:6px}.seg span{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);font-size:13px}.seg i{width:11px;height:11px;border-radius:50%}
+.foot{padding:8px max(4vw,14px) 28px;font-size:13px;color:var(--mut)}
+@media(max-width:820px){.info{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="info">
+ <div><p class="wh" id="iw"></p><h2 id="it"></h2><p id="il"></p><ul id="ib"></ul><p class="tip" id="itip"></p>
+ <div id="divi" hidden class="divi"><h3>Páncreas divisum activado</h3><p>Los conductos dorsal y ventral no se fusionan. El <b>Santorini</b> (dorsal) pasa a ser el conducto dominante: drena cuerpo, cola y parte de la cabeza por la <b>papila menor</b>, más craneal. El <b>Wirsung</b> ventral queda corto y drena solo la cabeza ventral y el uncinado por la papila mayor, junto al colédoco.</p><p>En ecoendoscopía, desde D2 o el bulbo, el conducto del cuerpo no puede seguirse hasta la papila mayor: el dorsal cruza por delante del colédoco hacia la papila menor sin unirse al ventral. Probalo en la estación D2.</p></div></div>
+ <div class="leg"><h3>Estructuras</h3><p>Tocá para ocultar o mostrar en 3D. Las siglas son las mismas del corte ecográfico.</p><div class="chips" id="chips"></div></div>
+</section>
+<p class="foot">Convención de este modelo: el transductor está arriba y la derecha de la imagen apunta hacia la punta del equipo; en la práctica la orientación depende del procesador y del giro del equipo. Los vasos se ven anecoicos, el páncreas con textura fina en «sal y pimienta» y la grasa retroperitoneal más ecogénica. Modelo esquemático para orientarse, no a escala.</p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// ===== Modelo anatómico (cm). x = izquierda del paciente, y = craneal, z = anterior =====
+const V={
+ a:(p,q)=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]],
+ s:(p,q)=>[p[0]-q[0],p[1]-q[1],p[2]-q[2]],
+ m:(p,k)=>[p[0]*k,p[1]*k,p[2]*k],
+ d:(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],
+ c:(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]],
+ l:p=>Math.hypot(p[0],p[1],p[2]),
+ n:p=>{const L=Math.hypot(p[0],p[1],p[2])||1;return[p[0]/L,p[1]/L,p[2]/L]}
+};
+function crSample(pts,sub){
+ const out=[],n=pts.length;
+ for(let i=0;i<n-1;i++){
+  const p0=pts[Math.max(i-1,0)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(i+2,n-1)];
+  for(let j=0;j<sub;j++){
+   const t=j/sub,t2=t*t,t3=t2*t,q=[];
+   for(let k=0;k<3;k++)q.push(.5*(2*p1[k]+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3));
+   q.push(p1[3]+(p2[3]-p1[3])*t);out.push(q);
+  }
+ }
+ out.push(pts[n-1].slice());return out;
+}
+// echo: art, vein, duct, panc, spleen, kid, adr, gb, bowel
+const STR=[
+ {id:'ao',ab:'Ao',name:'Aorta',col:'#d63a3a',echo:'art',pts:[[1,10,-4,1.15],[1,0,-4,1.15],[1,-10,-4,1.1]]},
+ {id:'tc',ab:'TC',name:'Tronco celíaco',col:'#e2533d',echo:'art',pts:[[1,3,-3.3,.42],[1,3.05,-2.2,.42],[1,3.1,-1.5,.4]]},
+ {id:'ahc',ab:'AH',name:'A. hepática común/propia',col:'#ef6b4f',echo:'art',pts:[[1,3.1,-1.5,.3],[-.5,3.3,-.9,.3],[-2.2,3.5,0,.28],[-2.9,4.8,.15,.22],[-3.4,6.4,.05,.2]]},
+ {id:'agd',ab:'AGD',name:'A. gastroduodenal',col:'#f08a6c',echo:'art',pts:[[-2.2,3.5,0,.18],[-2.4,2.4,1.0,.17],[-2.6,1.4,1.9,.16]]},
+ {id:'ae',ab:'AE',name:'A. esplénica',col:'#e0603f',echo:'art',pts:[[1,3.1,-1.5,.3],[2.6,3.4,-1.3,.3],[4.6,3.3,-.8,.29],[6.6,4.0,-2.1,.28],[8.2,3.7,-3.0,.27],[9.6,4.3,-4.1,.26]]},
+ {id:'agi',ab:'AGI',name:'A. gástrica izquierda',col:'#e87a5a',echo:'art',pts:[[1,3.1,-1.5,.18],[1.3,4.4,-1.0,.17],[1.6,5.6,.2,.15]]},
+ {id:'ams',ab:'AMS',name:'A. mesentérica superior',col:'#c9302c',echo:'art',pts:[[1,1.6,-3.4,.45],[1,.7,-2.0,.45],[1,-2,-.6,.44],[1,-5,.2,.42],[1,-9,.9,.4]]},
+ {id:'ivc',ab:'VCI',name:'Vena cava inferior',col:'#3d6fd6',echo:'vein',pts:[[-2.5,10,-3.6,1.1],[-2.5,0,-3.6,1.15],[-2.5,-10,-3.6,1.1]]},
+ {id:'lrv',ab:'VRI',name:'Vena renal izquierda',col:'#5a86e0',echo:'vein',pts:[[4.8,-.9,-4.7,.42],[2.6,-.3,-2.7,.4],[1,-.2,-2.45,.36],[-.6,-.3,-2.6,.4],[-2.5,-.4,-3.5,.42]]},
+ {id:'smv',ab:'VMS',name:'V. mesentérica superior',col:'#4b7be8',echo:'vein',pts:[[-.8,-9,1.0,.55],[-.8,-5,.6,.55],[-.7,-2,0,.56],[-.45,-.4,-.6,.58],[-.3,.3,-.8,.6]]},
+ {id:'sv',ab:'VE',name:'Vena esplénica',col:'#2f63d0',echo:'vein',pts:[[9.5,3.2,-4.3,.45],[6.6,2.4,-2.3,.45],[3.6,1.5,-.95,.45],[1.4,.8,-.65,.48],[-.3,.3,-.8,.55]]},
+ {id:'pv',ab:'VP',name:'Vena porta',col:'#2350b8',echo:'vein',pts:[[-.3,.3,-.8,.62],[-1.8,2.2,-1.0,.62],[-3.6,4.4,-1.0,.6],[-4.5,6.2,-1.2,.58]]},
+ {id:'cbd',ab:'VBP',name:'Colédoco / hepático común',col:'#3fae4a',echo:'duct',pts:[[-4.6,6.6,-.3,.3],[-4.5,4.4,-.2,.3],[-4.4,2.6,-.5,.3],[-4.1,.8,-.9,.28],[-4.7,-1.2,-.5,.26],[-5.6,-1.8,0,.2]]},
+ {id:'pd',ab:'Wirsung',name:'Conducto pancreático principal (Wirsung)',col:'#9bd13b',echo:'duct',pts:[[8.8,3.15,-2.9,.12],[6.5,2.4,-1.0,.13],[3.5,1.6,.4,.14],[.6,.8,1.0,.15],[-1.5,.4,.7,.15],[-3.2,-.6,.3,.16],[-4.6,-1.6,-.2,.16],[-5.6,-1.85,0,.14]],ptsN:[[8.8,3.15,-2.9,.12],[6.5,2.4,-1.0,.13],[3.5,1.6,.4,.14],[.6,.8,1.0,.15],[-1.5,.4,.7,.15],[-3.2,-.6,.3,.16],[-4.6,-1.6,-.2,.16],[-5.6,-1.85,0,.14]],ptsD:[[-1.9,-3.3,-1.1,.08],[-3.3,-2.4,-.4,.1],[-4.6,-1.6,-.2,.11],[-5.6,-1.85,0,.11]]},
+ {id:'sant',ab:'Santorini',name:'Conducto accesorio (Santorini)',col:'#16c7b0',echo:'duct',pts:[[-2.3,0,.6,.07],[-3.4,.3,.5,.07],[-4.6,.45,.25,.07],[-5.6,.5,-.1,.06]],ptsN:[[-2.3,0,.6,.07],[-3.4,.3,.5,.07],[-4.6,.45,.25,.07],[-5.6,.5,-.1,.06]],ptsD:[[8.8,3.15,-2.9,.12],[6.5,2.4,-1.0,.13],[3.5,1.6,.4,.14],[.6,.8,1.0,.15],[-1.5,.4,.7,.15],[-3,.35,.6,.15],[-4.5,.45,.3,.14],[-5.6,.5,-.1,.12]]},
+ {id:'cys',ab:'Cístico',name:'Conducto cístico',col:'#57c46a',echo:'duct',pts:[[-7.4,5.6,2.4,.15],[-6.2,5.6,1.0,.15],[-5.2,4.8,.1,.14],[-4.55,4.4,-.15,.14]]},
+ {id:'hdr',ab:'HD der.',name:'Conducto hepático derecho',col:'#3fae4a',echo:'duct',pts:[[-4.6,6.6,-.3,.2],[-6,7.2,.2,.17],[-7.6,7.6,.6,.14]]},
+ {id:'hdl',ab:'HD izq.',name:'Conducto hepático izquierdo',col:'#3fae4a',echo:'duct',pts:[[-4.6,6.6,-.3,.2],[-3.4,7.6,.9,.17],[-1.8,8.6,2.4,.15],[.2,9.4,3.9,.13]]},
+ {id:'pvr',ab:'VP der.',name:'Rama portal derecha',col:'#2350b8',echo:'vein',pts:[[-4.5,6.2,-1.2,.48],[-6.2,6.8,-.8,.42],[-8.3,7.2,-.2,.32]]},
+ {id:'pvl',ab:'VP izq.',name:'Rama portal izquierda (porción umbilical)',col:'#2350b8',echo:'vein',pts:[[-4.5,6.2,-1.2,.45],[-2.8,7.0,-.4,.4],[-1.3,7.6,.8,.35],[-.8,8.2,2.3,.3],[.8,8.9,3.6,.22],[2.6,9.4,4.6,.16]]},
+ {id:'hvr',ab:'VHD',name:'Vena hepática derecha',col:'#5b8ef0',echo:'vein',pts:[[-2.5,9.9,-3.3,.5],[-5.5,9.4,-2.1,.42],[-8.5,8.6,-.4,.3]]},
+ {id:'hvm',ab:'VHM',name:'Vena hepática media',col:'#5b8ef0',echo:'vein',pts:[[-2.5,9.9,-3.3,.45],[-3.4,9.8,-.8,.4],[-4.6,8.6,2.2,.28]]},
+ {id:'hvl',ab:'VHI',name:'Vena hepática izquierda',col:'#5b8ef0',echo:'vein',pts:[[-2.5,9.9,-3.3,.42],[-1,10.1,-1.4,.36],[.6,9.8,1.8,.28],[2.6,9.6,3.6,.2]]},
+ {id:'lt',ab:'Lig. redondo',name:'Ligamento redondo / falciforme (fisura umbilical)',col:'#f1e6cf',echo:'lig',pts:[[-.5,5.4,6.0,.2],[-.6,6.4,4.9,.22],[-.7,7.4,3.6,.2],[-.8,8.0,2.6,.15]]},
+ {id:'lv',ab:'Lig. venoso',name:'Ligamento venoso (separa caudado de S2)',col:'#e8dcc0',echo:'lig',pts:[[-1.4,7.7,.5,.12],[-1.1,8.6,-.9,.12],[-2,9.6,-2.6,.12]]},
+ {id:'pap',ab:'Papila',name:'Papila mayor (de Vater)',col:'#c2577a',echo:'pap',c:[-5.7,-1.85,.05],r:[.45,.6,.5]},
+ {id:'papm',ab:'P. menor',name:'Papila menor',col:'#d27a98',echo:'pap',c:[-5.65,.5,-.1],r:[.3,.38,.32]},
+ {id:'liver',ab:'Hígado',name:'Hígado',col:'#9a4e34',echo:'liver',fn:true,alpha:.5,parts:[{k:'der',c:[-7.5,7.8,-.5],r:[3.6,4.2,4.6]},{k:'med',c:[-3,8.2,1.6],r:[3.2,3.2,3.6]},{k:'izq',c:[1.5,8.6,4.6],r:[4.6,2.6,1.9]},{k:'cau',c:[-1.6,7.0,-2.1],r:[1.3,1.8,1.1]}]},
+ {id:'liver_s1',ab:'S1 caudado',name:'Hígado – Segmento I (caudado)',col:'#ffd84d',virt:true},
+ {id:'liver_s2',ab:'S2',name:'Hígado – Segmento II',col:'#ef7d32',virt:true},
+ {id:'liver_s3',ab:'S3',name:'Hígado – Segmento III',col:'#d0509a',virt:true},
+ {id:'liver_s4a',ab:'S4a',name:'Hígado – Segmento IVa',col:'#8a63d6',virt:true},
+ {id:'liver_s4b',ab:'S4b',name:'Hígado – Segmento IVb',col:'#bba2f5',virt:true},
+ {id:'liver_s5',ab:'S5',name:'Hígado – Segmento V',col:'#24a596',virt:true},
+ {id:'liver_s6',ab:'S6',name:'Hígado – Segmento VI',col:'#9cc23e',virt:true},
+ {id:'liver_s7',ab:'S7',name:'Hígado – Segmento VII',col:'#b5832a',virt:true},
+ {id:'liver_s8',ab:'S8',name:'Hígado – Segmento VIII',col:'#f2a7c3',virt:true},
+ {id:'adr',ab:'SRI',name:'Suprarrenal izquierda',col:'#c79ad8',echo:'adr',c:[5,2.6,-4.7],r:[.55,1.2,.32]},
+ {id:'lk',ab:'RI',name:'Riñón izquierdo',col:'#8e5a9e',echo:'kid',c:[6.8,-1.5,-5.6],r:[1.8,3.4,1.5]},
+ {id:'rk',ab:'RD',name:'Riñón derecho',col:'#8e5a9e',echo:'kid',c:[-6.6,-2.6,-5.6],r:[1.8,3.4,1.5]},
+ {id:'spl',ab:'Bazo',name:'Bazo',col:'#9a3f6b',echo:'spleen',c:[11.2,4.6,-4.7],r:[1.6,3.2,2.4]},
+ {id:'gb',ab:'Vesícula',name:'Vesícula biliar',col:'#5fbf8a',echo:'gb',c:[-7.8,4.2,2.9],r:[1.1,2.1,1.1]},
+ {id:'panc',ab:'Páncreas',name:'Páncreas',col:'#e8b86a',echo:'panc',fn:true,pts:[[-3.6,-2.5,.2,1.75],[-3.3,-.2,.4,1.9],[-1.5,.6,.9,1.35],[.6,.8,1.0,1.1],[3.5,1.6,.4,1.3],[6.5,2.4,-1.0,1.15],[9,3.2,-3,.95]]},
+ {id:'unc',ab:'Uncinado',name:'Proceso uncinado',col:'#d9a24f',echo:'panc',no3d:true,pts:[[-3.4,-1.8,0,1.2],[-2.6,-3.2,-.6,1.05],[-1.3,-3.5,-1.25,.75],[-.2,-3.2,-1.55,.5]]},
+ {id:'duo',ab:'Duodeno',name:'Duodeno (D1–D4)',col:'#d98fa0',echo:'bowel',alpha:.35,pts:[[-.5,3.2,3.4,1.05],[-3,3.6,2.2,1.2],[-5.8,3.2,.6,1.1],[-6.6,.5,.2,1],[-6.6,-3,0,1],[-5.2,-5.6,-.6,.95],[-2,-6,-1.0,.9],[1,-6,-1.3,.9],[3.2,-5,-1,.9],[3.8,-2.2,-.6,.85]]},
+ {id:'sto',ab:'Estómago',name:'Estómago',col:'#e7a7b3',echo:'bowel',alpha:.16,pts:[[4,8,-1,2.5],[3,5.8,1.6,2.7],[3.5,3.2,4.2,2.3],[1.5,2,4.8,1.8],[-.5,3.2,3.4,1.05]]}
+];
+function prep(s){
+ if(s.virt)return;
+ if(s.parts){let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const q of s.parts)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],q.c[k]-q.r[k]-.5);hi[k]=Math.max(hi[k],q.c[k]+q.r[k]+.5)}s.lo=lo;s.hi=hi;return}
+ if(s.pts){s.smp=crSample(s.pts,8);
+  let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+  for(const p of s.smp)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]-p[3]);hi[k]=Math.max(hi[k],p[k]+p[3])}
+  s.lo=lo;s.hi=hi;
+ }else{s.lo=V.s(s.c,s.r);s.hi=V.a(s.c,s.r)}
+}
+STR.forEach(prep);
+function tubeD(S,p,flat){let best=9;
+ for(let i=0;i<S.length-1;i++){const a=S[i],b=S[i+1],ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ap=[p[0]-a[0],p[1]-a[1],p[2]-a[2]];
+  let t=(ap[0]*ab[0]+ap[1]*ab[1]+ap[2]*ab[2])/((ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2])||1);t=t<0?0:t>1?1:t;
+  const cx=a[0]+ab[0]*t,f=flat?1+.35*Math.min(1,Math.max(0,(cx+.5)/3)):1;
+  const dx=ap[0]-ab[0]*t,dy=ap[1]-ab[1]*t,dz=(ap[2]-ab[2]*t)*f,d=Math.sqrt(dx*dx+dy*dy+dz*dz)-(a[3]+(b[3]-a[3])*t);if(d<best)best=d}
+ return best}
+function smin(a,b,k){const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25}
+const PANC=STR.find(s=>s.id==='panc'),UNC=STR.find(s=>s.id==='unc');
+for(let k=0;k<3;k++){PANC.lo[k]=Math.min(PANC.lo[k],UNC.lo[k])-.3;PANC.hi[k]=Math.max(PANC.hi[k],UNC.hi[k])+.3}
+function pancField(p){return smin(tubeD(PANC.smp,p,true),tubeD(UNC.smp,p,false),.9)}
+PANC.fn=pancField;
+const LIV=STR.find(s=>s.id==='liver');
+function ellD(q,p){const a=[(p[0]-q.c[0])/q.r[0],(p[1]-q.c[1])/q.r[1],(p[2]-q.c[2])/q.r[2]];return(V.l(a)-1)*Math.min(...q.r)}
+function liverField(p){const P=LIV.parts;return smin(smin(smin(ellD(P[0],p),ellD(P[1],p),1.6),ellD(P[2],p),1.4),ellD(P[3],p),1.0)}
+LIV.fn=liverField;
+function liverRegion(p){const q=LIV.parts[3],a=[(p[0]-q.c[0])/q.r[0],(p[1]-q.c[1])/q.r[1],(p[2]-q.c[2])/q.r[2]];if(V.l(a)<1.05)return's1';
+ const xf=-.65-.05*(p[2]-3);if(p[0]>xf)return((p[1]-9.0)-.5*(p[2]-4.5)>0)?'s2':'s3';
+ const cant=(p[0]+7.8)*(-6.5)-(p[2]-2.9)*5.3;const sup=p[1]>7.6;
+ if(cant<0)return sup?'s4a':'s4b';
+ const rh=-6*(p[2]+3.3)-2.9*(p[0]+2.5);const ant=rh<0;
+ return ant?(sup?'s8':'s5'):(sup?'s7':'s6')}
+function setDivisum(on){const pd=STR.find(s=>s.id==='pd'),sa=STR.find(s=>s.id==='sant');
+ pd.pts=on?pd.ptsD:pd.ptsN;sa.pts=on?sa.ptsD:sa.ptsN;prep(pd);prep(sa);
+ pd.name=on?'Conducto ventral (Wirsung), corto':'Conducto pancreático principal (Wirsung)';
+ sa.name=on?'Conducto dorsal (Santorini), dominante':'Conducto accesorio (Santorini)'}
+function pancRegion(p){if(tubeD(UNC.smp,p,false)<.25&&p[1]<-2.2)return'proceso uncinado';let bi=0,bd=1e9;PANC.smp.forEach((q,i)=>{const d=(q[0]-p[0])**2+(q[1]-p[1])**2+(q[2]-p[2])**2;if(d<bd){bd=d;bi=i}});const u=bi/8;return u<1.7?'cabeza':u<3.3?'cuello':u<5.2?'cuerpo':'cola'}
+function sdf(s,p){
+ if(p[0]<s.lo[0]||p[1]<s.lo[1]||p[2]<s.lo[2]||p[0]>s.hi[0]||p[1]>s.hi[1]||p[2]>s.hi[2])return 9;
+ if(s.fn)return s.fn(p);
+ if(s.c){const q=[(p[0]-s.c[0])/s.r[0],(p[1]-s.c[1])/s.r[1],(p[2]-s.c[2])/s.r[2]];return (V.l(q)-1)*Math.min(...s.r)}
+ let best=9;const S=s.smp;
+ for(let i=0;i<S.length-1;i++){
+  const a=S[i],b=S[i+1],ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ap=[p[0]-a[0],p[1]-a[1],p[2]-a[2]];
+  let t=(ap[0]*ab[0]+ap[1]*ab[1]+ap[2]*ab[2])/((ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2])||1);t=t<0?0:t>1?1:t;
+  const dx=ap[0]-ab[0]*t,dy=ap[1]-ab[1]*t,dz=ap[2]-ab[2]*t,d=Math.sqrt(dx*dx+dy*dy+dz*dz)-(a[3]+(b[3]-a[3])*t);
+  if(d<best)best=d;
+ }
+ return best;
+}
+const PRI=['tc','ahc','agd','ae','agi','ams','ao','lrv','smv','sv','pv','pvr','pvl','hvr','hvm','hvl','ivc','cbd','cys','hdr','hdl','pd','sant','lt','lv','pap','papm','adr','gb','unc','panc','spl','lk','rk','liver','duo','sto'].map(id=>STR.find(s=>s.id===id));
+function hash3(x,y,z){let h=(x*374761393+y*668265263+z*1274126177)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967295}
+function speck(p,g){return hash3(Math.floor(p[0]/g),Math.floor(p[1]/g),Math.floor(p[2]/g))}
+// ===== Estaciones =====
+const ST=[
+ {id:'ao',name:'Aorta, tronco celíaco y AMS',where:'Estómago proximal · curvatura menor',O:[1.2,4.6,1.4],A:[0,-1,0],T:[1.2,4.6,-3],path:[[1.2,13,-2],[1.8,9.2,-.6],[2.4,7.6,.4],[1.6,6.2,1.4]]},
+ {id:'hig',name:'Lóbulo hepático izquierdo y segmentos',where:'Estómago proximal · transductor hacia anterior',O:[3.2,7,2.9],A:[0,-1,0],T:[-1,9.5,4.5],path:[[1.2,13,-2],[1.8,9.8,-.4],[2.6,8.9,1.4]]},
+ {id:'cola',name:'Cuerpo y cola con vena esplénica',where:'Cuerpo gástrico · pared posterior',O:[4,3.2,1.9],A:[1,.28,-.55],T:[5,1.6,-1.6],path:[[1.2,13,-2],[1.8,9.2,-.6],[2.4,7.6,.4],[3,5.6,2.4]]},
+ {id:'conf',name:'Confluencia esplenoportal',where:'Antro/cuerpo gástrico',O:[1.6,2.6,2.6],A:[-1,.55,-.05],T:[-.3,.3,-.8],path:[[1.2,13,-2],[1.8,9.2,-.6],[2.4,7.6,.4],[3.2,4.6,3.2],[3.2,2.6,3.4]]},
+ {id:'bulbo',name:'Cabeza desde el bulbo',where:'Bulbo duodenal (D1)',O:[-3.2,3.4,1.2],A:[-.6,-.75,-.25],T:[-3.6,.6,-.8],path:[[1.2,13,-2],[1.8,9.2,-.6],[2.4,7.6,.4],[3.3,4.4,3.4],[2.4,2.2,4.4],[-.5,3.2,3.4],[-1.8,3.5,2.6]]},
+ {id:'d2',name:'Papila, cabeza y uncinado',where:'Segunda porción duodenal (D2)',O:[-6.6,-.6,.2],A:[0,-1,0],T:[-2.6,-.6,-.8],path:[[1.2,13,-2],[1.8,9.2,-.6],[2.4,7.6,.4],[3.3,4.4,3.4],[2.4,2.2,4.4],[-.5,3.2,3.4],[-3,3.6,2.2],[-5.5,3.1,.7],[-6.2,1.4,.2]]}
+];
+function frame(st,rot){
+ let D=V.n(V.s(st.T,st.O));let A=V.n(st.A);A=V.n(V.s(A,V.m(D,V.d(A,D))));
+ const r=rot*Math.PI/180,c=Math.cos(r),s=Math.sin(r);D=V.n(V.a(V.m(D,c),V.m(V.c(A,D),s)));
+ return{O:st.O,A,D,N:V.c(A,D)};
+}
+const FAN={half:75*Math.PI/180,depth:8};
+function slice(st,rot,W,H){
+ const F=frame(st,rot),sc=W/(2*FAN.depth*Math.sin(FAN.half)+.4),top=4;
+ const img=new Uint8ClampedArray(W*H),acc={},home=PRI.filter(s=>s.echo=='bowel'&&sdf(s,F.O)<0);
+ for(let py=0;py<H;py++)for(let px=0;px<W;px++){
+  const dx=(px-W/2)/sc,dy=(py-top)/sc,r=Math.hypot(dx,dy),th=Math.atan2(dx,dy);
+  if(dy<0||r>FAN.depth||Math.abs(th)>FAN.half){img[py*W+px]=0;continue}
+  const p=V.a(V.a(F.O,V.m(F.D,dy)),V.m(F.A,dx));
+  let v,hit=null;
+  if(r<.5){const b=Math.floor(r/.1);v=[.95,.2,.85,.12,.8][b]}
+  else{
+   for(const s of PRI){if(home.includes(s))continue;const d=sdf(s,p);if(d<0){hit=s;var dd=d;break}}
+   const n=speck(p,.09),n2=speck(p,.05);
+   if(!hit)v=.4+.45*speck(p,.13)*(.5+.5*n2);
+   else switch(hit.echo){
+    case'art':v=dd>-.09?.9:.03+.04*n2;break;
+    case'vein':v=dd>-.05?.7:.03+.04*n2;break;
+    case'duct':v=dd>-.07?.92:.04+.03*n2;break;
+    case'gb':v=dd>-.08?.8:.03+.03*n2;break;
+    case'panc':v=.3+.26*n2+.06*n;break;
+    case'spleen':v=.42+.12*n;break;
+    case'adr':v=.2+.12*n;break;
+    case'kid':{const c=hit.c,q=[(p[0]-c[0])/hit.r[0],(p[1]-c[1])/hit.r[1],(p[2]-c[2])/hit.r[2]];v=V.l(q)<.5?.72+.25*n:.24+.1*n;break}
+    case'bowel':v=.72+.28*n;break;
+    case'pap':v=.16+.12*n2;break;
+    case'liver':v=.36+.14*n2+.05*n;break;
+    case'lig':v=dd>-.06?.85:.97;break;
+   }
+   if(hit){const k=hit.id==='liver'?'liver_'+liverRegion(p):hit.id;acc[k]=acc[k]||{sx:0,sy:0,n:0,pts:[]};const a=acc[k];a.sx+=px;a.sy+=py;a.n++;if(a.n%7==0)a.pts.push([px,py])}
+  }
+  const att=Math.max(.35,1.08-.07*r);
+  img[py*W+px]=Math.min(255,v*att*255);
+ }
+ const labels=[];
+ for(const k in acc){const a=acc[k],ss=STR.find(q=>q.id===k),small=ss&&(ss.echo==='duct'||ss.echo==='pap'||ss.echo==='lig');if(a.n<(small?30:W*H*.0025))continue;const cx=a.sx/a.n,cy=a.sy/a.n;let b=a.pts[0]||[cx,cy],bd=1e9;
+  for(const q of a.pts){const d=(q[0]-cx)**2+(q[1]-cy)**2;if(d<bd){bd=d;b=q}}
+  labels.push({id:k,x:b[0],y:b[1],n:a.n})}
+ return{img,labels,sc,top,F};
+}
+function surfaceNets(f,lo,hi,h){
+ const nx=Math.ceil((hi[0]-lo[0])/h)+1,ny=Math.ceil((hi[1]-lo[1])/h)+1,nz=Math.ceil((hi[2]-lo[2])/h)+1,F=new Float32Array(nx*ny*nz);
+ const I=(i,j,k)=>i+nx*(j+ny*k);
+ for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)F[I(i,j,k)]=f([lo[0]+i*h,lo[1]+j*h,lo[2]+k*h]);
+ const cx=nx-1,cy=ny-1,C=(i,j,k)=>i+cx*(j+cy*k),vid=new Int32Array(cx*cy*(nz-1)).fill(-1),pos=[];
+ const E=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]],cr=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+ for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+  const v=cr.map(c=>F[I(i+c[0],j+c[1],k+c[2])]);let neg=0;for(const x of v)if(x<0)neg++;if(neg===0||neg===8)continue;
+  let sx=0,sy=0,sz=0,n=0;for(const[a,b]of E){if((v[a]<0)!==(v[b]<0)){const t=v[a]/(v[a]-v[b]),A=cr[a],B=cr[b];sx+=A[0]+(B[0]-A[0])*t;sy+=A[1]+(B[1]-A[1])*t;sz+=A[2]+(B[2]-A[2])*t;n++}}
+  vid[C(i,j,k)]=pos.length/3;pos.push(lo[0]+(i+sx/n)*h,lo[1]+(j+sy/n)*h,lo[2]+(k+sz/n)*h)}
+ const idx=[],quad=(a,b,c,d,flip)=>{if(a<0||b<0||c<0||d<0)return;if(flip)idx.push(a,c,b,a,d,c);else idx.push(a,b,c,a,c,d)};
+ for(let k=1;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=0;i<nx-1;i++){const s0=F[I(i,j,k)]<0;if(s0===(F[I(i+1,j,k)]<0))continue;quad(vid[C(i,j-1,k-1)],vid[C(i,j,k-1)],vid[C(i,j,k)],vid[C(i,j-1,k)],!s0)}
+ for(let k=1;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=1;i<nx-1;i++){const s0=F[I(i,j,k)]<0;if(s0===(F[I(i,j+1,k)]<0))continue;quad(vid[C(i-1,j,k-1)],vid[C(i-1,j,k)],vid[C(i,j,k)],vid[C(i,j,k-1)],!s0)}
+ for(let k=0;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const s0=F[I(i,j,k)]<0;if(s0===(F[I(i,j,k+1)]<0))continue;quad(vid[C(i-1,j-1,k)],vid[C(i,j-1,k)],vid[C(i,j,k)],vid[C(i-1,j,k)],!s0)}
+ // suavizado laplaciano
+ const nv=pos.length/3,nb=Array.from({length:nv},()=>new Set());for(let t=0;t<idx.length;t+=3){const a=idx[t],b=idx[t+1],c=idx[t+2];nb[a].add(b).add(c);nb[b].add(a).add(c);nb[c].add(a).add(b)}
+ let P=Float32Array.from(pos);for(let it=0;it<3;it++){const Q=new Float32Array(P.length);for(let v=0;v<nv;v++){let x=0,y=0,z=0;for(const u of nb[v]){x+=P[3*u];y+=P[3*u+1];z+=P[3*u+2]}const m=nb[v].size||1;Q[3*v]=P[3*v]*.4+.6*x/m;Q[3*v+1]=P[3*v+1]*.4+.6*y/m;Q[3*v+2]=P[3*v+2]*.4+.6*z/m}P=Q}
+ return{pos:P,idx}}
+
+
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const INFO={
+ hig:{lead:'Desde el estómago proximal, con el transductor orientado hacia anterior, el lóbulo izquierdo queda pegado a la pared gástrica. Es la parte del hígado que mejor se evalúa con el ecoendoscopio lineal; el lóbulo derecho queda fuera de alcance (más de 8 cm), salvo pequeñas porciones desde el duodeno.',
+  b:['Segmentos II (posterosuperior) y III (anteroinferior) del lóbulo lateral izquierdo, separados por el trayecto de la vena hepática izquierda.','Fisura umbilical con el ligamento redondo (continuación del falciforme), hiperecoico: separa el S3 del S4.','Segmento IV (IVa arriba, IVb abajo) más a la derecha, hasta la línea de la vena hepática media.','Rotando hacia la aorta: ligamento venoso, el caudado (S1) por detrás y la VCI.'],
+  tip:'Rotá +45° a +60°: aparecen la VHI, la rama portal izquierda, el ligamento venoso y el caudado (S1). A +75° el caudado queda sobre la VCI.'},
+ ao:{lead:'Es el punto de partida para orientarse. Con el transductor apoyado en la pared posterior del estómago proximal, la aorta aparece en eje largo, profunda y horizontal. El primer ramo que sale hacia el transductor es el tronco celíaco; apenas por debajo nace la AMS.',
+  b:['Aorta (Ao) en eje largo, abajo en la imagen.','Tronco celíaco (TC) y AMS saliendo hacia el transductor; la AGI sube desde el celíaco.','Entre la AMS y la aorta pasa la vena renal izquierda (VRI).','Por delante de la AMS: cuello/cuerpo del páncreas y la vena esplénica (VE) en corte transversal.'],
+  tip:'Rotá unos grados: el celíaco se bifurca en hepática común y esplénica, la clásica imagen en «gaviota».'},
+ cola:{lead:'Desde el cuerpo gástrico, rotando en sentido horario a partir de la aorta, se busca la vena esplénica. Corre pegada a la cara posterior del páncreas y funciona como un riel: el parénquima queda entre el transductor y la vena.',
+  b:['Vena esplénica (VE) en eje largo, por detrás del parénquima.','Wirsung fino dentro del cuerpo, paralelo a la vena.','Por detrás: riñón izquierdo (RI), VRI y, más arriba, la suprarrenal izquierda (SRI).','Siguiendo la vena hacia la izquierda del paciente se llega a la cola y al hilio esplénico.'],
+  tip:'Usá «Avanzar / retirar» y la rotación para seguir la vena hasta la cola: si la perdés, volvé a la aorta y empezá otra vez.'},
+ conf:{lead:'Siguiendo la vena esplénica hacia la derecha del paciente (rotación antihoraria) se llega a su unión con la VMS, por detrás del cuello del páncreas. Ahí nace la vena porta: es el límite entre la cabeza y el cuerpo.',
+  b:['Confluencia esplenoportal: VE, VMS y VP unidas por detrás del cuello.','AMS cerca, a la izquierda de la VMS (en el paciente), rodeada de grasa ecogénica.','Profundas: aorta y VCI.','Más superficial y a la derecha: cabeza y, a veces, el colédoco.'],
+  tip:'Rotá para ver cómo la esplénica «desemboca» y la porta sale hacia el hígado.'},
+ bulbo:{lead:'Desde el bulbo duodenal el transductor mira hacia la cabeza del páncreas desde arriba. Se ven la porta y, más cerca del transductor, el colédoco entrando en la cabeza; con ajustes finos, colédoco, Wirsung y porta pueden quedar paralelos, «apilados» (stack sign).',
+  b:['Vena porta (VP) en corte, profunda a la cabeza.','Colédoco (VBP) intrapancreático, más cerca del transductor.','Aorta y VCI en el fondo de la imagen.','La VRI cruza entre ellas.'],
+  tip:'Recorré el colédoco con la rotación y el avance hasta perderlo hacia la papila: ahí conviene pasar a D2.'},
+ d2:{lead:'En la segunda porción duodenal, con el equipo en posición corta y el transductor hacia medial, se ve la papila con el colédoco y el Wirsung que convergen. Por detrás quedan la cabeza ventral y el proceso uncinado, a menudo algo más hipoecoicos.',
+  b:['Papila mayor: engrosamiento hipoecoico de la pared medial de D2; más craneal, la papila menor.','Colédoco (VBP) y Wirsung llegando a la papila mayor.','Cabeza del páncreas y proceso uncinado.','Profundos: aorta y, rotando un poco, la VCI.','Retirando lentamente se recorre la cabeza de caudal a craneal.'],
+  tip:'La papila mayor se ve como un engrosamiento hipoecoico de la pared, donde terminan el colédoco y el Wirsung. Rotá +10° para ver el cístico y la AMS/VMS; −10° para el caudado, la VRI y la aorta.'}
+};
+let cur=0,rot=0,adv=0,cut=false,view='ana';
+// ===== Eco =====
+const ev=$('#eus'),ctx=ev.getContext('2d'),W=320,H=190;
+const off=document.createElement('canvas');off.width=W;off.height=H;const octx=off.getContext('2d');
+const byId=Object.fromEntries(STR.map(s=>[s.id,s]));
+function curSt(){const st=ST[cur],A=V.n(st.A);return{...st,O:V.a(st.O,V.m(A,adv)),T:V.a(st.T,V.m(A,adv))}}
+function drawEus(){
+ const r=slice(curSt(),rot,W,H),id=octx.createImageData(W,H);
+ for(let i=0;i<W*H;i++){const g=r.img[i];id.data[4*i]=g;id.data[4*i+1]=g;id.data[4*i+2]=Math.min(255,g*1.03);id.data[4*i+3]=255}
+ octx.putImageData(id,0,0);
+ const cw=ev.clientWidth,ch=ev.clientHeight,dpr=window.devicePixelRatio||1;
+ ev.width=Math.round(cw*dpr);ev.height=Math.round(ch*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.fillStyle='#050607';ctx.fillRect(0,0,cw,ch);
+ const k=Math.min(cw/W,(ch-14)/H),ox=(cw-W*k)/2,oy=10;
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(off,ox,oy,W*k,H*k);
+ // escala de profundidad (1 cm)
+ ctx.strokeStyle='rgba(255,255,255,.5)';ctx.fillStyle='rgba(255,255,255,.6)';ctx.font='11px Inter,sans-serif';
+ for(let c=1;c<=8;c++){const y=oy+(r.top+c*r.sc)*k;ctx.beginPath();ctx.moveTo(ox+4,y);ctx.lineTo(ox+10,y);ctx.stroke();if(c%2==0)ctx.fillText(c+' cm',ox+13,y+4)}
+ ctx.fillText('punta del equipo →',ox+W*k-112,oy+H*k-4);
+ // etiquetas
+ const boxes=[];ctx.font='600 12px Inter,sans-serif';
+ const L=r.labels.filter(l=>byId[l.id].echo!=='bowel'||l.n>400).sort((a,b)=>b.n-a.n);
+ for(const l of L){const s=byId[l.id],x=ox+l.x*k,y=oy+l.y*k,t=s.ab,w=ctx.measureText(t).width+10;
+  let bx=x+6,by=y-9;if(bx+w>cw-4)bx=x-6-w;
+  for(let tries=0;tries<6;tries++){if(!boxes.some(b=>bx<b[0]+b[2]&&bx+w>b[0]&&by<b[1]+18&&by+18>b[1]))break;by+=(tries%2?-1:1)*19*(tries+1)}
+  by=Math.max(2,Math.min(ch-20,by));boxes.push([bx,by,w]);
+  ctx.fillStyle=s.col;ctx.beginPath();ctx.arc(x,y,3.5,0,7);ctx.fill();
+  const on=typeof selId!=='undefined'&&selId&&(selId===l.id||l.id.startsWith(selId+'_'));ctx.fillStyle='rgba(0,0,0,.72)';ctx.fillRect(bx,by,w,18);ctx.fillStyle=s.col;ctx.fillRect(bx,by,3,18);if(on){ctx.strokeStyle='#2bdc4f';ctx.lineWidth=2;ctx.strokeRect(bx-1,by-1,w+2,20);ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.stroke()}
+  ctx.fillStyle='#fff';ctx.fillText(t,bx+6,by+13)}
+}
+// ===== 3D =====
+const fig=$('#v3d');
+const ok=typeof THREE!=='undefined';
+let renderer,scene,camera,controls,meshes={},proxies=[],shaft,fan,fanLine,scope,clipPlane,raf=0;
+function tubeGeo(S,seg){
+ const pos=[],idx=[];let pn=null;
+ for(let i=0;i<S.length;i++){const p=S[i],t=V.n(V.s(S[Math.min(i+1,S.length-1)],S[Math.max(i-1,0)]));
+  let n=pn?V.n(V.s(pn,V.m(t,V.d(pn,t)))):V.n(V.c(t,Math.abs(t[1])<.9?[0,1,0]:[1,0,0]));pn=n;const b=V.c(t,n);
+  for(let j=0;j<seg;j++){const a=j/seg*Math.PI*2,d=V.a(V.m(n,Math.cos(a)),V.m(b,Math.sin(a)));pos.push(p[0]+d[0]*p[3],p[1]+d[1]*p[3],p[2]+d[2]*p[3])}}
+ for(let i=0;i<S.length-1;i++)for(let j=0;j<seg;j++){const a=i*seg+j,b=i*seg+(j+1)%seg;idx.push(a,a+seg,b,b,a+seg,b+seg)}
+ const c0=pos.length/3;pos.push(...S[0].slice(0,3));const c1=c0+1;pos.push(...S[S.length-1].slice(0,3));const e=(S.length-1)*seg;
+ for(let j=0;j<seg;j++){idx.push(c0,(j+1)%seg,j);idx.push(c1,e+j,e+(j+1)%seg)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g}
+const T3=p=>new THREE.Vector3(p[0],p[1],p[2]);
+let selId=null,outline=null,hlScene=null,hlCopy=null,maskScene=null,maskRT=null,olQuad=null,olCam=null;
+function initOutline(){
+ maskScene=new THREE.Scene();maskRT=new THREE.WebGLRenderTarget(2,2);
+ olCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+ olQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,
+  uniforms:{tMask:{value:maskRT.texture},uRes:{value:new THREE.Vector2(1,1)},uW:{value:8}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
+  fragmentShader:'uniform sampler2D tMask;uniform vec2 uRes;uniform float uW;varying vec2 vUv;void main(){if(texture2D(tMask,vUv).r>0.5)discard;float m=0.0;for(int i=0;i<32;i++){float a=float(i)*0.19634954;vec2 o=vec2(cos(a),sin(a))*uW/uRes;m=max(m,texture2D(tMask,vUv+o).r);m=max(m,texture2D(tMask,vUv+o*0.5).r);}if(m<0.5)discard;gl_FragColor=vec4(0.17,0.86,0.31,1.0);}'}));
+ olQuad.frustumCulled=false;
+}
+function select(id,sub){
+ if(outline){hlScene.remove(hlCopy);maskScene.remove(outline);outline.material.dispose();hlCopy.material.dispose();outline=hlCopy=null}
+ selId=id||null;const pk=$('#pick');
+ if(!selId){pk.style.opacity=0;drawEus();return}
+ const m=meshes[selId],s=m.userData,cp=m.material.clippingPlanes;
+ outline=new THREE.Mesh(m.geometry,new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,clippingPlanes:cp}));
+ hlCopy=new THREE.Mesh(m.geometry,new THREE.MeshStandardMaterial({color:s.id==='liver'?0xffffff:s.col,vertexColors:s.id==='liver',roughness:.5,metalness:0,side:THREE.DoubleSide,clippingPlanes:cp,emissive:0x0b3a14,emissiveIntensity:.35}));
+ for(const o of[outline,hlCopy]){o.position.copy(m.position);o.scale.copy(m.scale);o.visible=m.visible}
+ maskScene.add(outline);hlScene.add(hlCopy);
+ pk.textContent=(s.name.startsWith(s.ab)?s.name:s.name+' ('+s.ab+')')+(sub?' · '+sub:'');pk.style.opacity=1;drawEus()}
+function init3d(){
+ renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));renderer.localClippingEnabled=true;
+ fig.prepend(renderer.domElement);
+ scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(38,1,.1,200);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x445566,.75));const dl=new THREE.DirectionalLight(0xffffff,.75);dl.position.set(8,14,20);scene.add(dl);
+ const dl2=new THREE.DirectionalLight(0xffffff,.3);dl2.position.set(-10,-6,-12);scene.add(dl2);
+ clipPlane=new THREE.Plane(new THREE.Vector3(0,0,1),0);
+ hlScene=new THREE.Scene();hlScene.add(new THREE.HemisphereLight(0xffffff,0x445566,.8));{const d=new THREE.DirectionalLight(0xffffff,.8);d.position.set(8,14,20);hlScene.add(d)}
+ renderer.autoClear=false;initOutline();
+ const alphaOf={panc:.82,unc:.82,pap:.9,papm:.9,lt:.95,lv:.95};
+ for(const s of STR){if(s.no3d||s.virt)continue;let g;
+  if(s.fn){const r=surfaceNets(s.fn,s.lo,s.hi,s.id==='liver'?.3:.2);g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(r.pos,3));g.setIndex(r.idx);g.computeVertexNormals();
+   if(s.id==='liver'){const col=[];for(let v=0;v<r.pos.length;v+=3){const c=new THREE.Color(byId['liver_'+liverRegion([r.pos[v],r.pos[v+1],r.pos[v+2]])].col);col.push(c.r,c.g,c.b)}g.setAttribute('color',new THREE.Float32BufferAttribute(col,3))}}
+  else g=s.pts?tubeGeo(s.smp,s.smp[0][3]>.8?22:12):new THREE.SphereGeometry(1,28,20);
+  if(s.pts&&!s.fn&&Math.min(...s.smp.map(q=>q[3]))<.3){const pm=new THREE.Mesh(tubeGeo(s.smp.map(q=>[q[0],q[1],q[2],Math.max(q[3],.28)]),10),new THREE.MeshBasicMaterial({visible:false}));pm.userData=s;scene.add(pm);proxies.push(pm)}
+  const a=s.alpha||alphaOf[s.id];
+  const m=new THREE.MeshStandardMaterial({color:s.id==='liver'?0xffffff:s.col,vertexColors:s.id==='liver',roughness:.55,metalness:0,transparent:!!a,opacity:a||1,depthWrite:!a,side:THREE.DoubleSide,clippingPlanes:[]});
+  const me=new THREE.Mesh(g,m);if(s.c){me.position.set(...s.c);me.scale.set(...s.r)}me.userData=s;if(a)me.renderOrder=s.id==='liver'?4:s.echo==='bowel'?3:2;scene.add(me);meshes[s.id]=me}
+ fan=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0xffcf3a,transparent:true,opacity:.32,side:THREE.DoubleSide,depthWrite:false}));fan.renderOrder=5;scene.add(fan);
+ fanLine=new THREE.LineLoop(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffb000}));scene.add(fanLine);
+ scope=new THREE.Group();
+ shaft=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({color:0x2a2f33,roughness:.4}));scene.add(shaft);
+ const tip=new THREE.Mesh(new THREE.CylinderGeometry(.46,.46,1.2,20),new THREE.MeshStandardMaterial({color:0xe8251a,roughness:.4}));tip.position.y=-.2;scope.add(tip);
+ scene.add(scope);
+ newControls(new THREE.Vector3(0,0,1));
+ new ResizeObserver(size).observe(fig);size();
+ // selección
+ let down=null;const ray=new THREE.Raycaster();
+ renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+ renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
+  const rc=renderer.domElement.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-rc.left)/rc.width*2-1,y:-(e.clientY-rc.top)/rc.height*2+1},camera);
+  const hits=ray.intersectObjects([...Object.values(meshes).filter(m=>m.visible),...proxies.filter(p=>meshes[p.userData.id].visible)]);
+  const low=x=>x.object.userData.echo==='bowel'||x.object.userData.id==='liver',ph=hits.filter(x=>x.object.userData.id==='panc'),ids=[],add=id=>{if(!ids.includes(id))ids.push(id)};
+  if(ph.length){const d0=ph[0].distance-.4,d1=ph[ph.length-1].distance+.3;
+   hits.filter(x=>!low(x)&&x.object.userData.id!=='panc'&&x.distance>=d0&&x.distance<=d1).forEach(x=>add(x.object.userData.id));
+   const front=hits.find(x=>!low(x));if(front&&front.distance<d0)ids.unshift(front.object.userData.id)}
+  hits.filter(x=>!low(x)).forEach(x=>add(x.object.userData.id));
+  hits.forEach(x=>add(x.object.userData.id));
+  const i=ids.indexOf(selId),next=i>=0?(ids[i+1]||null):(ids[0]||null);
+  const lh=hits.find(x=>x.object.userData.id==='liver'),LN={s1:'segmento I (caudado)',s2:'segmento II (lób. izq.)',s3:'segmento III (lób. izq.)',s4a:'segmento IVa',s4b:'segmento IVb',s5:'segmento V (lób. der.)',s6:'segmento VI (lób. der.)',s7:'segmento VII (lób. der.)',s8:'segmento VIII (lób. der.)'};
+  select(next,next==='panc'&&ph.length?pancRegion(ph[0].point.toArray()):next==='liver'&&lh?LN[liverRegion(lh.point.toArray())]:null)});
+ $('#hint').textContent='';
+ loop();
+}
+function newControls(up){const t=controls?controls.target.clone():new THREE.Vector3(1,0,-1);if(controls)controls.dispose();camera.up.copy(up);
+ controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.12;controls.target.copy(t);controls.minDistance=6;controls.maxDistance=70}
+function size(){const w=fig.clientWidth,h=fig.clientHeight;renderer.setSize(w,h,false);const pr=renderer.getPixelRatio();maskRT.setSize(Math.round(w*pr),Math.round(h*pr));olQuad.material.uniforms.uRes.value.set(w*pr,h*pr);olQuad.material.uniforms.uW.value=6*pr;camera.aspect=w/h;camera.updateProjectionMatrix()}
+let tw=null;
+function moveCam(pos,tgt,up){const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ newControls(up);
+ if(reduce){camera.position.copy(pos);controls.target.copy(tgt);controls.update();return}
+ tw={p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:tgt,s:performance.now()}}
+function loop(){raf=requestAnimationFrame(loop);
+ if(tw){let u=Math.min(1,(performance.now()-tw.s)/700);u=u<.5?2*u*u:1-(-2*u+2)**2/2;camera.position.lerpVectors(tw.p0,tw.p1,u);controls.target.lerpVectors(tw.t0,tw.t1,u);if(u>=1)tw=null}
+ controls.update();
+ if(outline&&outline.visible){renderer.setRenderTarget(maskRT);renderer.setClearColor(0x000000,1);renderer.clear();renderer.render(maskScene,camera);renderer.setRenderTarget(null);renderer.setClearColor(0x000000,0)}
+ renderer.clear();renderer.render(scene,camera);if(outline&&outline.visible){renderer.clearDepth();renderer.render(hlScene,camera);renderer.render(olQuad,olCam)}}
+function update3d(){if(!ok)return;
+ const F=frame(curSt(),rot),O=F.O,pts=[O],N=24;
+ for(let i=0;i<=N;i++){const th=-FAN.half+2*FAN.half*i/N;pts.push(V.a(V.a(O,V.m(F.D,FAN.depth*Math.cos(th))),V.m(F.A,FAN.depth*Math.sin(th))))}
+ const pos=[],idx=[];pts.forEach(p=>pos.push(...p));for(let i=1;i<=N;i++)idx.push(0,i,i+1);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);fan.geometry.dispose();fan.geometry=g;
+ const gl=new THREE.BufferGeometry();gl.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));fanLine.geometry.dispose();fanLine.geometry=gl;
+ scope.position.copy(T3(O));scope.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),T3(F.A));
+ {const st=curSt(),sp=[...st.path,V.s(O,V.m(F.A,1.1)),V.s(O,V.m(F.A,.3))].map(p=>[p[0],p[1],p[2],.42]);shaft.geometry.dispose();shaft.geometry=tubeGeo(crSample(sp,8),16)}
+ const n=T3(F.N);clipPlane.set(n,-n.dot(T3(O)));
+ for(const m of Object.values(meshes))m.material.clippingPlanes=cut?[clipPlane]:[];if(outline){for(const o of[outline,hlCopy]){o.material.clippingPlanes=cut?[clipPlane]:[];o.material.needsUpdate=true}}
+}
+function setView(v,anim=true){view=v;$('#vAna').setAttribute('aria-pressed',v==='ana');$('#vEco').setAttribute('aria-pressed',v==='eco');if(!ok)return;
+ const F=frame(curSt(),rot),c=V.a(F.O,V.m(F.D,4));
+ if(v==='eco'){moveCam(T3(V.s(c,V.m(F.N,24))),T3(c),T3(V.m(F.D,-1)))}
+ else{const st=ST[cur];moveCam(T3(V.a(st.T,[7,7,27])),T3(V.a(st.T,[0,0,0])),new THREE.Vector3(0,1,0))}}
+// ===== UI =====
+$('#sts').innerHTML=ST.map((s,i)=>`<button data-i="${i}" aria-pressed="${i===0}">${s.name}<small>${s.where}</small></button>`).join('');
+$('#chips').innerHTML=STR.filter(s=>!s.no3d&&!s.virt).map(s=>`<button data-id="${s.id}" aria-pressed="true"><i style="background:${s.col}"></i>${s.name.startsWith(s.ab)?s.name.split(' (')[0]:s.ab+' · '+s.name.split(' (')[0]}</button>`).join('');
+{const d=document.createElement('div');d.className='seg';d.innerHTML='<h3>Segmentos hepáticos</h3><div class="chips">'+STR.filter(s=>s.virt).map(s=>`<span><i style="background:${s.col}"></i>${s.name.replace('Hígado – ','')}</span>`).join('')+'</div>';$('#chips').after(d)}
+let pend=0;function redraw(){if(pend)return;pend=requestAnimationFrame(()=>{pend=0;drawEus();update3d()})}
+function selSt(i){cur=i;rot=0;adv=0;$('#rot').value=0;$('#adv').value=0;$('#rotv').textContent='0°';$('#advv').textContent='0 cm';
+ document.querySelectorAll('#sts button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===i));
+ const st=ST[i],inf=INFO[st.id];$('#eusst').textContent=st.where;$('#iw').textContent=st.where;$('#it').textContent=st.name;$('#il').textContent=inf.lead;
+ $('#ib').innerHTML=inf.b.map(x=>`<li>${x}</li>`).join('');$('#itip').textContent=inf.tip;
+ drawEus();update3d();setView(view)}
+$('#sts').addEventListener('click',e=>{const b=e.target.closest('button');if(b)selSt(+b.dataset.i)});
+$('#sts').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=(cur+(e.key==='ArrowRight'?1:ST.length-1))%ST.length;selSt(n);document.querySelector(`#sts button[data-i="${n}"]`).focus();document.querySelector(`#sts button[data-i="${n}"]`).scrollIntoView({inline:'nearest',block:'nearest'})}});
+$('#rot').addEventListener('input',e=>{rot=+e.target.value;$('#rotv').textContent=rot+'°';redraw()});
+$('#adv').addEventListener('input',e=>{adv=+e.target.value;$('#advv').textContent=adv.toFixed(1)+' cm';redraw()});
+$('#vAna').addEventListener('click',()=>setView('ana'));
+$('#vEco').addEventListener('click',()=>setView('eco'));
+let div=false;
+$('#vDiv').addEventListener('click',e=>{div=!div;e.currentTarget.setAttribute('aria-pressed',div);setDivisum(div);$('#divi').hidden=!div;
+ if(ok){for(const id of['pd','sant']){const s=byId[id];meshes[id].geometry.dispose();meshes[id].geometry=tubeGeo(s.smp,12);const p=proxies.find(q=>q.userData.id===id);if(p){p.geometry.dispose();p.geometry=tubeGeo(s.smp.map(q=>[q[0],q[1],q[2],Math.max(q[3],.28)]),10)}}
+  if(selId==='pd'||selId==='sant')select(selId)}
+ const c=document.querySelector('#chips button[data-id=sant]');if(c)c.lastChild.textContent='Santorini · '+byId.sant.name.split(' (')[0];
+ drawEus()});
+$('#vCut').addEventListener('click',e=>{cut=!cut;e.currentTarget.setAttribute('aria-pressed',cut);update3d()});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);if(meshes[b.dataset.id])meshes[b.dataset.id].visible=on;if(outline&&b.dataset.id===selId){outline.visible=on;hlCopy.visible=on}});
+new ResizeObserver(()=>drawEus()).observe(ev.parentElement);
+try{if(ok)init3d();else $('#hint').textContent='No se pudo cargar el visor 3D; el corte ecográfico funciona igual.'}catch(err){$('#hint').textContent='El visor 3D no está disponible en este dispositivo.'}
+selSt(0);
+}
+
+</script>
+<script>if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}</script>
+</body>
+</html>
